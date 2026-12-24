@@ -1,0 +1,37 @@
+# Every push and pull request, on GitHub's own runners: the service's tests.
+# Releases are made on a self-hosted runner, from tags only (release.yml).
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  service:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.12", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      # The tests' dates are tzdata 2026f's; the image's may be older.
+      - name: Newest tzdata
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q tzdata
+          head -1 /usr/share/zoneinfo/tzdata.zi
+      - name: Requirements
+        run: python -m pip install -r service/requirements.txt
+      - name: Tests
+        working-directory: service
+        run: python -W error::SyntaxWarning -m unittest discover -s tests -t .

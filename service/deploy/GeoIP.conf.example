@@ -1,0 +1,12 @@
+# MaxMind credentials for geoipupdate.
+# Install as /etc/smol-tzinfo/GeoIP.conf, root:smol-tzinfo, mode 0640: the web
+# service, which runs as www-data, cannot read it (INSTALL.md, section 3).
+# Never put the real credentials in a checkout.
+
+AccountID YOUR_ACCOUNT_ID_HERE
+LicenseKey YOUR_LICENSE_KEY_HERE
+EditionIDs GeoLite2-City
+
+# DatabaseDirectory is supplied by the systemd update service with -d.
+# RetryFor bounds transient HTTP retry time for the oneshot job.
+RetryFor 2m

@@ -221,3 +221,11 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+.venv/
+/dist/
+# MaxMind's database and credentials: never in git.
+*.mmdb
+GeoLite2*
+GeoIP.conf
+/dist-notes.md

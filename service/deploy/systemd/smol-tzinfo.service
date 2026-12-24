@@ -1,0 +1,42 @@
+[Unit]
+Description=smol_tzinfo timezone web service
+After=network.target
+
+[Service]
+Type=simple
+User=www-data
+Group=www-data
+# Reads the GeoIP database in /var/lib/smol-tzinfo (group smol-tzinfo).
+SupplementaryGroups=smol-tzinfo
+WorkingDirectory=/opt/smol-tzinfo
+Environment=TZINFO_GEOIP_DB=/var/lib/smol-tzinfo/GeoLite2-City.mmdb
+# Behind Apache or nginx on the Unix socket: the last X-Forwarded-For address is the client.
+Environment=TZINFO_TRUST_PROXY=1
+RuntimeDirectory=smol-tzinfo
+RuntimeDirectoryMode=0750
+UMask=0007
+# ONE worker, no threads: the per-address rate limit lives in the process, and
+# replacing the GeoIP database closes the old one, which another thread could
+# still be using.
+# The access log leaves out the query string: requests carry a client's
+# (rounded) position, which is not kept (API.md, Privacy). %% is systemd's %.
+ExecStart=/opt/smol-tzinfo/.venv/bin/gunicorn --workers 1 --bind unix:/run/smol-tzinfo/gunicorn.sock --umask 0007 --access-logfile - --access-logformat '%%(t)s "%%(m)s %%(U)s" %%(s)s %%(B)s %%(L)ss "%%(a)s"' --error-logfile - wsgi:app
+Restart=on-failure
+RestartSec=2
+
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+# The configuration directory holds the MaxMind licence key: not even visible here.
+InaccessiblePaths=-/etc/smol-tzinfo
+ReadOnlyPaths=-/var/lib/smol-tzinfo
+
+[Install]
+WantedBy=multi-user.target

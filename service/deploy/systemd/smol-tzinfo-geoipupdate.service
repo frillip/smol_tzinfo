@@ -1,0 +1,25 @@
+[Unit]
+Description=Update the MaxMind GeoLite2 City database for smol_tzinfo
+Documentation=https://dev.maxmind.com/geoip/updating-databases/
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+# Alone in reading the licence key, and in writing the database.
+User=smol-tzinfo
+Group=smol-tzinfo
+StateDirectory=smol-tzinfo
+StateDirectoryMode=0750
+ExecStart=/usr/bin/geoipupdate -f /etc/smol-tzinfo/GeoIP.conf -d /var/lib/smol-tzinfo
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+RestrictSUIDSGID=true
