@@ -31,7 +31,7 @@ release puts nothing on any server: installing it is `service/INSTALL.md`,
 
 ## The release runner, once
 
-A Linux machine with git, `python3-venv`, `tzdata` (2026f or later) and the
+A Linux machine with git, `python3-venv`, gcc (for the contract test), `tzdata` (2026f or later) and the
 GitHub CLI (`gh`). On a personal account a runner serves one repository, so
 this one needs its own even where another repository's runner already lives.
 

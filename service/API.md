@@ -206,9 +206,16 @@ what must not change without a version 2:
   `{"error": {"code": ..., "message": ...}}`.
 - `next` in ascending order, and `horizon_end` after its last entry.
 - `location` and `leap` may be `null`. Inside `leap`, `next` may be `null`.
-- The Smol Clock's limits: a body of up to 8192 bytes, zone names up to 47
-  characters, `posix` up to 63 (a longer one is dropped), `next` up to 64
-  entries, of which it keeps 8.
+- The C reader's limits (`client_c/`): keys up to 15 characters, nesting up to
+  5 deep, strings up to 63. Past them it carries on, so an added member cannot
+  stop it: a longer key matches nothing, a deeper container is skipped. It
+  drops a longer `posix`, and refuses a zone name over 47.
+- `next` must be there even when it is empty: the C reader takes a missing one
+  for an empty one, and would miss the changes.
+- Smol Clocks not yet on `client_c/`: a body of up to 8192 bytes, and `next` up
+  to 64 entries.
+- Checked on every change: `service/tests/test_client_c.py` renders responses
+  with this service and reads them with `client_c/` built on the same host.
 
 ## Privacy
 

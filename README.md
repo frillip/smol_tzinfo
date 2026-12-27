@@ -20,11 +20,11 @@ $ curl 'https://tzinfo.example.org/smol/tzinfo/api/v1/tzinfo?lat=51.18&lon=-1.83
 | Folder | What |
 | --- | --- |
 | `service/` | The service. API: `service/API.md`; installing: `service/INSTALL.md`; how it works: `service/README.md` |
+| `client_c/` | The portable C99 core of a client, for low-memory systems: request, streaming response, schedule, leap seconds. Checked against the service by a contract test. See `client_c/README.md` |
 | `tools/ci/` | How releases are made, and the runner that makes them |
 | `CHANGELOG.md` | What changed in each release |
 
-A reference C99 client for low-memory systems is planned next, here, in
-`client_c/`.
+An ESP32 Arduino library on the same core is planned.
 
 ## Service
 

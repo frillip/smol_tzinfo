@@ -64,6 +64,9 @@ python3 -m unittest discover -s tests -t .
   aliases, open sea, the GeoIP comparison, the rounding cell.
 - `test_leap_seconds.py`: the `leap` object, from the file tzdata 2026f
   installs and edited copies of it.
+- `test_client_c.py`: the contract test. The service's own responses read by
+  `../client_c`, built here with the sanitisers, and that client's queries
+  answered. Needs gcc, and is skipped without it.
 - `test_app.py`: over HTTP. Requests, errors, readiness, the forwarded
   address, the rate limit.
 
