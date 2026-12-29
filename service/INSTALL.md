@@ -5,11 +5,12 @@ on a Unix socket behind Apache or nginx, which terminate HTTPS. The examples
 use `tzinfo.example.org` for the site. A service for one host only skips the
 front end: §7, *On one host*. The parts:
 
-- **Two units and a timer.** `smol-tzinfo` (Gunicorn) serves the API.
-  `smol-tzinfo-geoipupdate`, a oneshot run by its timer twice a week,
-  downloads the GeoLite2 City database.
-- **Two accounts.** The updater runs as the system user `smol-tzinfo`, which
-  alone can read the MaxMind licence key. The web service runs as `www-data`,
+- **Three units and two timers.** `smol-tzinfo` (Gunicorn) serves the API.
+  `smol-tzinfo-geoipupdate`, run by its timer twice a week, downloads the
+  GeoLite2 City database. `smol-tzinfo-boundaries`, run weekly, installs new
+  zone boundaries.
+- **Two accounts.** The updaters run as the system user `smol-tzinfo`, which
+  alone can read the MaxMind licence key, and whose boundary unit cannot. The web service runs as `www-data`,
   as most web front ends expect, and reads the database through the
   `smol-tzinfo` group. The application files are owned by root, so no service
   can change its own code.
@@ -36,24 +37,62 @@ head -1 /usr/share/zoneinfo/tzdata.zi          # 2026f or later for the tests
 grep '^#@' /usr/share/zoneinfo/leap-seconds.list
 ```
 
-Keep `tzdata` up to date (unattended upgrades will do): the service never
-downloads rules or leap seconds itself. It uses a new release at once,
-without a restart.
+### What keeps the data current
+
+The service answers from the data on this machine, whatever its release.
+Nothing pins it:
+
+| Data | Kept current by | In use |
+| --- | --- | --- |
+| Rules, `zdump`, leap seconds | `apt`: the host's `tzdata` and `libc-bin` | At once, no restart |
+| Zone boundaries | `smol-tzinfo-boundaries.timer` (§2) | After a restart, which it does |
+| GeoLite2 | `smol-tzinfo-geoipupdate.timer` (§3) | Within a minute, no restart |
+
+The service never downloads rules itself, so check that something here does,
+for `tzdata` in particular: it is not a security update everywhere, and
+unattended upgrades may be set to take only those.
+
+```bash
+apt-cache policy tzdata                        # installed, and what is on offer
+sudo unattended-upgrade --dry-run --debug 2>&1 | grep -i 'allowed origins'
+```
 
 ## 2. Application
 
 ```bash
 sudo install -d -o root -g root -m 0755 /opt/smol-tzinfo
-sudo cp -r smol_tzinfo wsgi.py requirements.txt /opt/smol-tzinfo/
+sudo cp -r smol_tzinfo wsgi.py requirements.lock requirements-boundaries.txt /opt/smol-tzinfo/
 sudo python3 -m venv /opt/smol-tzinfo/.venv
-sudo /opt/smol-tzinfo/.venv/bin/pip install -r /opt/smol-tzinfo/requirements.txt
+sudo /opt/smol-tzinfo/.venv/bin/pip install -r /opt/smol-tzinfo/requirements.lock
 ```
+
+`requirements.lock` holds the exact versions of the web framework and the
+other libraries that this release was tested with, and pip checks each file
+against its hash. Root installs those, and only those.
+
+The zone boundaries are data, always the newest, so they are not in the lock
+and not in the venv. `smol-tzinfo` installs them in
+`/var/lib/smol-tzinfo-boundaries/`, checks them (every zone they name is in
+the host's `tzdata`, and eight known places are where they should be), and
+points `current` there:
+
+```bash
+sudo cp deploy/systemd/smol-tzinfo-boundaries.service deploy/systemd/smol-tzinfo-boundaries.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl start smol-tzinfo-boundaries.service        # once now
+journalctl -u smol-tzinfo-boundaries.service -n 20         # now timezonefinder-...
+sudo systemctl enable --now smol-tzinfo-boundaries.timer
+```
+
+It needs pip 22.2 or later in the venv. The newest boundaries need Python 3.12
+or later: older ones get the last made for them.
 
 The host tests, run from the checkout with the same venv (no network, no
 database needed):
 
 ```bash
-/opt/smol-tzinfo/.venv/bin/python -m unittest discover -s tests -t .
+PYTHONPATH=/var/lib/smol-tzinfo-boundaries/current \
+    /opt/smol-tzinfo/.venv/bin/python -m unittest discover -s tests -t .
 ```
 
 ## 3. GeoIP database
@@ -89,6 +128,7 @@ Run it by hand on port 8088, without the rate limit, in one terminal:
 ```bash
 cd /opt/smol-tzinfo
 sudo -u smol-tzinfo env TZINFO_RATE_PER_HOUR=0 \
+    PYTHONPATH=/var/lib/smol-tzinfo-boundaries/current \
     TZINFO_GEOIP_DB=/var/lib/smol-tzinfo/GeoLite2-City.mmdb \
     .venv/bin/python -m smol_tzinfo.app
 ```
@@ -164,16 +204,27 @@ to serve other hosts, put the front end back (§6).
 
 ## Updating
 
+Once, from a version that had `timezonefinder` in the venv, first take it out.
+The running service has it in memory, and goes on with it until the restart:
+
+```bash
+sudo /opt/smol-tzinfo/.venv/bin/pip uninstall -y timezonefinder timezonefinder-data
+sudo rm -f /opt/smol-tzinfo/requirements.txt
+```
+
 From a checkout or unpacked release of the new version:
 
 ```bash
 sudo rm -rf /opt/smol-tzinfo/smol_tzinfo
-sudo cp -r smol_tzinfo wsgi.py requirements.txt /opt/smol-tzinfo/
-sudo /opt/smol-tzinfo/.venv/bin/pip install -r /opt/smol-tzinfo/requirements.txt
-/opt/smol-tzinfo/.venv/bin/python -m unittest discover -s tests -t .
+sudo cp -r smol_tzinfo wsgi.py requirements.lock requirements-boundaries.txt /opt/smol-tzinfo/
+sudo /opt/smol-tzinfo/.venv/bin/pip install -r /opt/smol-tzinfo/requirements.lock
 sudo cp deploy/systemd/smol-tzinfo*.service deploy/systemd/smol-tzinfo*.timer /etc/systemd/system/
 sudo systemctl daemon-reload
+sudo systemctl start smol-tzinfo-boundaries.service        # a new venv or release: check them again
+PYTHONPATH=/var/lib/smol-tzinfo-boundaries/current \
+    /opt/smol-tzinfo/.venv/bin/python -m unittest discover -s tests -t .
 sudo systemctl restart smol-tzinfo.service
+sudo systemctl enable --now smol-tzinfo-boundaries.timer
 curl -s https://tzinfo.example.org/smol/tzinfo/api/v1/ready
 ```
 
@@ -181,11 +232,30 @@ On one host, if the unit's `ExecStart` changed, copy the change into the
 drop-in too (§7). A restart forgets the rate limit's counts, which does no
 harm.
 
+### The boundaries
+
+The timer looks for new ones weekly, and restarts the service when it has
+installed some. If the check fails, or PyPI cannot be reached, the service
+keeps those it has, the unit shows as failed, and it tries again the next
+week. It installs and runs code from PyPI that nobody here has read, as
+`smol-tzinfo` and then as the web service: to choose the moment yourself,
+leave the timer disabled and start the unit when it suits. The release before
+is kept, to go back to:
+
+```bash
+ls -l /var/lib/smol-tzinfo-boundaries
+sudo -u smol-tzinfo ln -sfn <the one before> /var/lib/smol-tzinfo-boundaries/current
+sudo systemctl restart smol-tzinfo.service                 # and disable the timer
+```
+
 ## When something is wrong
 
 | Sign | Look at |
 | --- | --- |
 | `/ready` says `"geoip": false` | `systemctl status smol-tzinfo-geoipupdate.service`, and the group check in §3 |
 | `/ready` says `"leap_seconds": false` (readiness itself is not affected) | An old `tzdata`: `sudo apt install --only-upgrade tzdata` |
+| `/ready` says `"zdump": false`, or answers are `zdump_failed` | `journalctl -u smol-tzinfo.service`: a line `zdump` printed that was not understood, or where it and `zoneinfo` disagree. Usually a new `libc-bin` or `tzdata` |
+| `smol-tzinfo-boundaries.service` failed | Its journal says what the check found. A zone not in the host's `tzdata`: `tzdata` is behind. The service goes on with the boundaries it had |
+| `No module named 'timezonefinder'` in the journal | The boundaries were never installed (§2) |
 | Everything answers `429` | The front end is not passing `X-Forwarded-For` (§6) |
 | `502` from the front end | `journalctl -u smol-tzinfo.service`, and that `www-data` is the front end's account |

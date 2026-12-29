@@ -44,7 +44,7 @@ from io import BytesIO
 from pathlib import Path
 from threading import Lock
 from typing import Any
-from zoneinfo import TZPATH, ZoneInfo, ZoneInfoNotFoundError, available_timezones
+from zoneinfo import TZPATH, ZoneInfo, available_timezones
 
 import maxminddb
 from flask import Flask, jsonify, request
@@ -75,12 +75,22 @@ EARTH_RADIUS_M = 6371008.8
 MAX_TRANSITION_YEARS = 20
 MAX_TRANSITIONS = 40
 
-# zdump -V output produced by tzcode/glibc. utc_date is explicitly UTC.
+# How often the schedule is held against zoneinfo between its changes. The
+# shortest real spell of time is a Ramadan without DST, about a month.
+CHECK_STEP_SECONDS = 7 * 24 * 60 * 60
+# How long /ready believes its last look at a whole schedule.
+ZDUMP_CHECK_INTERVAL = 60
+# A zone every tzdata has, with changes still to come: a schedule without
+# them is a broken one.
+PROBE_ZONE = "Europe/London"
+
+# zdump -V output produced by tzcode/glibc, after the file's name. utc_date is
+# explicitly UTC.
 ZDUMP_RE = re.compile(
-    r"^(?P<zone>\S+)\s+"
+    r"^\s+"
     r"(?P<utc_date>\w{3} \w{3}\s+\d{1,2} \d{2}:\d{2}:\d{2} \d{4}) UT = "
     r"(?P<local_date>\w{3} \w{3}\s+\d{1,2} \d{2}:\d{2}:\d{2} \d{4}) "
-    r"(?P<abbr>\S+) isdst=(?P<isdst>[01]) gmtoff=(?P<gmtoff>-?\d+)"
+    r"(?P<abbr>\S+) isdst=(?P<isdst>[01]) gmtoff=(?P<gmtoff>-?\d+)$"
 )
 
 
@@ -324,6 +334,13 @@ class LeapSecondTable:
                     and epoch < state["expires"])
 
 
+def _package_version(name: str) -> str | None:
+    try:
+        return version(name)
+    except PackageNotFoundError:
+        return None
+
+
 class TzInfoService:
     def __init__(
         self,
@@ -338,15 +355,20 @@ class TzInfoService:
         self.max_transitions = max_transitions
         self.mmdb_check_interval = max(0, mmdb_check_interval)
         self.timezone_finder = TimezoneFinder(in_memory=True)
-        try:
-            self.boundary_version = f"timezonefinder {version('timezonefinder')}"
-        except PackageNotFoundError:
-            self.boundary_version = "timezonefinder"
+        self.boundary_version = " ".join(filter(None, ("timezonefinder", _package_version("timezonefinder"))))
+        # The boundaries themselves: a package of their own since 8.3. Before
+        # that they came inside the code's: None.
+        self.boundary_data = _package_version("timezonefinder-data")
         self.leap_seconds = LeapSecondTable(leap_seconds_path)
 
         self.geoip_reader: maxminddb.Reader | None = None
         self._geoip_signature: tuple[int, int, int] | None = None
         self._last_mmdb_check = 0.0
+        self.geoip_build: int | None = None
+        self._zone_names_key: tuple | None = None
+        self._zone_names_cache: dict[str, str] = {}
+        self._zdump_checked: float | None = None
+        self._zdump_ok = False
 
         if not shutil.which("zdump"):
             raise RuntimeError("zdump executable was not found in PATH")
@@ -406,6 +428,7 @@ class TzInfoService:
         old_reader = self.geoip_reader
         self.geoip_reader = new_reader
         self._geoip_signature = signature
+        self.geoip_build = int(new_reader.metadata().build_epoch)
         if old_reader is not None:
             old_reader.close()
         logger.info("Loaded GeoIP database: %s", self.db_path)
@@ -474,14 +497,23 @@ class TzInfoService:
         except ServiceError:
             return None
 
-    @staticmethod
-    def _zoneinfo_state(zone_name: str, epoch: int, tz: ZoneInfo | None = None) -> tuple[int, int, bool]:
-        """Return (effective_offset, active_dst_delta, dst_active)."""
+    def _read_zone(self, zone_name: str) -> tuple[bytes, ZoneInfo]:
+        """The zone's TZif file as it is now, and zoneinfo's reading of those bytes.
+
+        Never ZoneInfo(name): that may be an old copy after a tzdata update, or
+        the tzdata package's instead of the host's.
+        """
+        path = self._tzif_path(zone_name)
         try:
-            if tz is None:
-                tz = ZoneInfo.no_cache(zone_name)
-        except ZoneInfoNotFoundError as exc:
-            raise ServiceError(500, "timezone_database_error", f"IANA timezone is unavailable: {zone_name}") from exc
+            raw = path.read_bytes()
+            return raw, ZoneInfo.from_file(BytesIO(raw), key=zone_name)
+        except (OSError, ValueError) as exc:
+            raise ServiceError(500, "timezone_database_error", f"Unable to read TZif: {zone_name}") from exc
+
+    def _zoneinfo_state(self, zone_name: str, epoch: int, tz: ZoneInfo | None = None) -> tuple[int, int, bool]:
+        """Return (effective_offset, active_dst_delta, dst_active)."""
+        if tz is None:
+            _, tz = self._read_zone(zone_name)
 
         local = datetime.fromtimestamp(epoch, tz=timezone.utc).astimezone(tz)
         effective_delta = local.utcoffset()
@@ -494,13 +526,21 @@ class TzInfoService:
         return effective, active_dst_delta, active_dst_delta != 0
 
     @staticmethod
-    def _parse_zdump(output: str) -> list[dict[str, Any]]:
-        """Parse zdump records without host-local-time dependence."""
+    def _parse_zdump(output: str, path: str) -> list[dict[str, Any]]:
+        """Parse zdump records without host-local-time dependence.
+
+        A line that is not a record is an error, never skipped: a schedule
+        without it could look whole.
+        """
         records: list[dict[str, Any]] = []
         for raw_line in output.splitlines():
-            match = ZDUMP_RE.match(raw_line.strip())
-            if not match:
+            line = raw_line.rstrip()
+            if not line:
                 continue
+            match = ZDUMP_RE.match(line[len(path):]) if line.startswith(path) else None
+            if not match:
+                logger.error("zdump line not understood: %r", line)
+                raise ServiceError(500, "zdump_failed", "Timezone transition lookup was not understood")
             utc_dt = datetime.strptime(
                 match.group("utc_date"), "%a %b %d %H:%M:%S %Y"
             ).replace(tzinfo=timezone.utc)
@@ -514,9 +554,10 @@ class TzInfoService:
         return records
 
     def _zdump_records(self, zone_name: str, start_epoch: int, end_epoch: int) -> list[dict[str, Any]]:
+        path = str(self._tzif_path(zone_name))
         try:
             result = subprocess.run(
-                ["zdump", "-V", "-t", f"{start_epoch},{end_epoch}", str(self._tzif_path(zone_name))],
+                ["zdump", "-V", "-t", f"{start_epoch},{end_epoch}", path],
                 capture_output=True,
                 text=True,
                 check=True,
@@ -532,14 +573,17 @@ class TzInfoService:
         except OSError as exc:
             logger.exception("Unable to execute zdump")
             raise ServiceError(500, "zdump_failed", "Unable to execute timezone transition lookup") from exc
-        return self._parse_zdump(result.stdout)
+        return self._parse_zdump(result.stdout, path)
 
     @staticmethod
     def _boundary_pairs(records: list[dict[str, Any]]) -> list[tuple[dict[str, Any], dict[str, Any]]]:
+        """zdump's records two by two: the second before a change, and the change."""
         boundaries: list[tuple[dict[str, Any], dict[str, Any]]] = []
-        for before, after in zip(records, records[1:]):
+        if len(records) % 2 != 0:
+            raise ServiceError(500, "zdump_failed", "Timezone transition lookup was incomplete")
+        for before, after in zip(records[::2], records[1::2]):
             if after["transition_utc"] != before["transition_utc"] + 1:
-                continue
+                raise ServiceError(500, "zdump_failed", "Timezone transition lookup was incomplete")
             if before["gmtoff"] == after["gmtoff"] and before["isdst"] == after["isdst"]:
                 continue
             boundaries.append((before, after))
@@ -579,14 +623,26 @@ class TzInfoService:
         return effective, 0, False
 
     @staticmethod
-    def _tzif_path(zone_name: str) -> Path:
-        """Find the system TZif used for both the schedule and the POSIX footer."""
+    def _tz_root() -> Path:
+        """The host's timezone database: the first folder in TZPATH that holds one.
+
+        Everything comes from it and only it: the names, the rules, zdump's
+        input, the version. Not from a second folder, nor the tzdata package,
+        whose release may differ and which zdump cannot read.
+        """
+        for root in TZPATH:
+            if (Path(root) / PROBE_ZONE).is_file():
+                return Path(root)
+        raise ServiceError(500, "timezone_database_error", "No timezone database on this host")
+
+    @classmethod
+    def _tzif_path(cls, zone_name: str) -> Path:
+        """The zone's TZif file, used for the schedule and the POSIX footer alike."""
         if zone_name.startswith("/") or any(part in ("", ".", "..") for part in zone_name.split("/")):
             raise ServiceError(500, "timezone_database_error", "Invalid IANA timezone identifier")
-        for root in TZPATH:
-            path = Path(root) / zone_name
-            if path.is_file():
-                return path
+        path = cls._tz_root() / zone_name
+        if path.is_file():
+            return path
         raise ServiceError(500, "timezone_database_error", f"IANA timezone is unavailable: {zone_name}")
 
     def same_zone(self, a: str, b: str) -> bool:
@@ -613,18 +669,62 @@ class TzInfoService:
         except (ValueError, UnicodeError) as exc:
             raise ServiceError(500, "timezone_database_error", "Invalid TZif POSIX footer") from exc
 
-    @staticmethod
-    def _tzdata_version() -> str | None:
-        for root in TZPATH:
+    @classmethod
+    def _tzdata_version(cls) -> str | None:
+        """The release tzdata.zi names, or None: a host may lack the file."""
+        try:
+            with (cls._tz_root() / "tzdata.zi").open(encoding="ascii") as stream:
+                first_line = stream.readline().strip()
+        except (OSError, UnicodeError):
+            return None
+        match = re.fullmatch(r"# version (\S+)(?:\s.*)?", first_line)
+        return match.group(1) if match else None
+
+    def _database_signature(self, zone_name: str) -> tuple:
+        """Changes when the zone's file or the release's name is replaced."""
+        signature: list[tuple[int, ...] | None] = []
+        for path in (self._tzif_path(zone_name), self._tz_root() / "tzdata.zi"):
             try:
-                with (Path(root) / "tzdata.zi").open(encoding="ascii") as stream:
-                    first_line = stream.readline().strip()
-            except (OSError, UnicodeError):
+                stat = path.stat()
+                signature.append((stat.st_dev, stat.st_ino, stat.st_mtime_ns, stat.st_ctime_ns, stat.st_size))
+            except OSError:
+                signature.append(None)
+        return tuple(signature)
+
+    def _check_schedule(self, zone_name: str, tz: ZoneInfo, now_epoch: int,
+                        boundaries: list[tuple[dict[str, Any], dict[str, Any]]],
+                        starts: list[int], horizon_end: int) -> None:
+        """Hold zdump's changes against zoneinfo, which read the same file by itself.
+
+        TRUST: zdump exits 0 and prints nothing for a file it cannot read, and
+        a schedule with a change missing looks as good as a whole one to every
+        client. So: each change to come is one, in zoneinfo's eyes too, and
+        between starts nothing else happens. A change missed must be shorter
+        than CHECK_STEP_SECONDS to pass.
+
+        starts: the epoch each state of the answer began, the current one first.
+        """
+        def state(epoch: int) -> tuple[int, bool]:
+            effective, _delta, active = self._zoneinfo_state(zone_name, epoch, tz)
+            return effective, active
+
+        def fail(epoch: int, what: str) -> None:
+            logger.error("zdump and zoneinfo disagree on %s at %d: %s", zone_name, epoch, what)
+            raise ServiceError(500, "zdump_failed", "Timezone transitions could not be verified")
+
+        for pair in boundaries:
+            if pair[1]["transition_utc"] <= now_epoch:
                 continue
-            match = re.fullmatch(r"# version (\S+)(?:\s.*)?", first_line)
-            if match:
-                return match.group(1)
-        return None
+            for record in pair:
+                if (record["gmtoff"], record["isdst"]) != state(record["transition_utc"]):
+                    fail(record["transition_utc"], "the state")
+        for start, end in zip(starts, starts[1:] + [horizon_end]):
+            held = state(start)
+            if start > UNIX_EPOCH and state(start - 1) == held:
+                fail(start, "no change there")
+            for epoch in (*range(start, end, CHECK_STEP_SECONDS), end - 1):
+                if state(epoch) != held:
+                    fail(epoch, "a change missing before it")
 
     def _snapshot(self, zone_name: str, now_epoch: int, tz: ZoneInfo | None = None
                   ) -> tuple[TimezoneState, list[Transition], int]:
@@ -638,7 +738,7 @@ class TzInfoService:
         records = self._zdump_records(zone_name, UNIX_EPOCH, UINT32_MAX + 1)
         boundaries = self._boundary_pairs(records)
         if tz is None:
-            tz = ZoneInfo.no_cache(zone_name)
+            _, tz = self._read_zone(zone_name)
 
         current_transition_utc = UNIX_EPOCH
         for _before, after in boundaries:
@@ -662,6 +762,8 @@ class TzInfoService:
                 break
             offset, dst_offset, dst = self._state_components(zone_name, transition_utc, boundaries, tz)
             future.append(Transition(transition_utc, offset, dst_offset, dst))
+        self._check_schedule(zone_name, tz, now_epoch, boundaries,
+                             [current_transition_utc, *(item.transition_utc for item in future)], horizon_end)
         return current, future, horizon_end
 
     def snapshot(self, zone_name: str, now_epoch: int) -> tuple[TimezoneState, list[Transition]]:
@@ -699,23 +801,57 @@ class TzInfoService:
         return zone
 
     def _zone_names(self) -> dict[str, str]:
-        version = self._tzdata_version()
-        if getattr(self, "_zone_names_version", None) != version:
-            self._zone_names_cache = {name.lower(): name for name in available_timezones()}
-            self._zone_names_version = version
+        """The zones the host's database holds, by lower-case name.
+
+        available_timezones() also lists the tzdata package's, where that is
+        installed: a name with no file here is no zone of this service's.
+        """
+        root = self._tz_root()
+        key = (root, root.stat().st_mtime_ns, self._tzdata_version())
+        if key != self._zone_names_key:
+            self._zone_names_cache = {name.lower(): name for name in available_timezones()
+                                      if (root / name).is_file()}
+            self._zone_names_key = key
         return self._zone_names_cache
+
+    def zdump_ready(self) -> bool:
+        """zdump there, and a whole schedule made with it. Looked at again after a minute."""
+        now = monotonic_time.monotonic()
+        if self._zdump_checked is None or now - self._zdump_checked >= ZDUMP_CHECK_INTERVAL:
+            self._zdump_checked = now
+            try:
+                self._snapshot(PROBE_ZONE, int(datetime.now(timezone.utc).timestamp()))
+                self._zdump_ok = True
+            except ServiceError as exc:
+                logger.error("No schedule for %s: %s", PROBE_ZONE, exc)
+                self._zdump_ok = False
+        return self._zdump_ok
+
+    def _schedule(self, zone_name: str, now_epoch: int
+                  ) -> tuple[TimezoneState, list[Transition], int, str, str | None]:
+        """Current state, changes, horizon, POSIX rule and release, all of one database.
+
+        A tzdata update replaces its files one at a time while this runs. If
+        this zone's changed meanwhile, everything is read again, once.
+        """
+        for last in (False, True):
+            before = self._database_signature(zone_name)
+            try:
+                raw, tz = self._read_zone(zone_name)
+                current, future, horizon_end = self._snapshot(zone_name, now_epoch, tz)
+                result = (current, future, horizon_end, self._tzif_posix(raw), self._tzdata_version())
+            except ServiceError:
+                if last or self._database_signature(zone_name) == before:
+                    raise
+                continue
+            if self._database_signature(zone_name) == before:
+                return result
+        raise ServiceError(500, "timezone_database_error", "The timezone database is being updated")
 
     def build_response(self, zone_name: str, source: str, now_epoch: int, *,
                        lat: float | None, lon: float | None, radius_m: int | None,
                        ambiguous: bool = False, geoip_zone: str | None = None) -> dict[str, Any]:
-        path = self._tzif_path(zone_name)
-        try:
-            raw = path.read_bytes()
-            # Fresh TZif, not an old cached ZoneInfo after an OS tzdata update.
-            tz = ZoneInfo.from_file(BytesIO(raw), key=zone_name)
-        except (OSError, ValueError) as exc:
-            raise ServiceError(500, "timezone_database_error", f"Unable to read TZif: {zone_name}") from exc
-        current, next_transitions, horizon_end = self._snapshot(zone_name, now_epoch, tz)
+        current, next_transitions, horizon_end, posix, tzdata = self._schedule(zone_name, now_epoch)
         mismatch = bool(geoip_zone) and not self.same_zone(geoip_zone, zone_name)
         # Open sea, by position only: a zone pinned by name is what was asked for.
         ocean = source != "pinned" and re.fullmatch(r"Etc/GMT(?:[+-]\d+)?", zone_name) is not None
@@ -726,13 +862,18 @@ class TzInfoService:
             "horizon_end": horizon_end,
             "horizon_start": current.transition_utc,
             "next": [item.as_dict() for item in next_transitions],
-            "posix": self._tzif_posix(raw),
+            "posix": posix,
             "zone": zone_name,
         }
         if tz_data["geoip_mismatch"]:
             tz_data["geoip_zone"] = geoip_zone
         return {
-            "data": {"boundary": self.boundary_version, "tzdata": self._tzdata_version()},
+            "data": {
+                "boundary": self.boundary_version,
+                "boundary_data": self.boundary_data,
+                "geoip": self.geoip_build,
+                "tzdata": tzdata,
+            },
             "generated": now_epoch,
             "leap": self.leap_seconds.state(now_epoch),
             "location": None if lat is None else {"lat": lat, "lon": lon, "radius_m": radius_m},
@@ -930,7 +1071,7 @@ def create_app() -> Flask:
     @app.get(READY_PATH)
     def ready_endpoint():
         checks = {
-            "zdump": shutil.which("zdump") is not None,
+            "zdump": service.zdump_ready(),
             "timezonefinder": service.timezone_finder is not None,
             "geoip": service.geoip_ready(),
             "leap_seconds": service.leap_seconds.ready(int(datetime.now(timezone.utc).timestamp())),

@@ -161,7 +161,7 @@ class TimezoneSemanticsTests(unittest.TestCase):
         self.assertEqual(response["source"], "gnss")
         self.assertEqual(response["version"], 1)
         self.assertEqual(response["location"], {"lat": 51.5074, "lon": -0.1278, "radius_m": 7})
-        self.assertEqual(set(response["data"]), {"boundary", "tzdata"})
+        self.assertEqual(set(response["data"]), {"boundary", "boundary_data", "geoip", "tzdata"})
         tz = response["tz"]
         self.assertEqual(
             set(tz),

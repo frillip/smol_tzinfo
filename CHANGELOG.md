@@ -18,6 +18,20 @@ First release from this repository. The service was part of smol_clock
 - **The contract test** (`service/tests/test_client_c.py`): responses rendered
   by the service read by `client_c` on every test run, every zone among them,
   and `client_c`'s queries answered by the service.
+- **A schedule with changes missing is never sent.** `zdump`'s output was
+  taken as far as it was understood, so none at all looked like a zone without
+  changes. It must now be understood whole, and agree with `zoneinfo`; if not,
+  the answer is a 500 and `/ready` a 503.
+- **One timezone database:** names, rules and version all come from the first
+  folder in `TZPATH` that holds one. A name only PyPI's `tzdata` has is a 404
+  (was 500), a host without `tzdata.zi` works, and a database replaced while
+  it is read is read again.
+- **Zone boundaries stay current:** installed weekly by a timer, as
+  `smol-tzinfo`, and used once checked. A limit on timezonefinder's version had held
+  them at tzdata 2026c's.
+- **`requirements.lock`:** exact versions, with hashes, of everything else.
+- **`data`** also names the boundaries' version (`boundary_data`) and the
+  GeoLite2 database's build time (`geoip`).
 - **Accounts:** the application is owned by root, and the MaxMind licence key
   is readable only by the updater's account, `smol-tzinfo`, no longer by the
   web service.

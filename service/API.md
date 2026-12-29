@@ -35,7 +35,7 @@ Stonehenge, 2026-12-14, tzdata 2026f:
 
 ```json
 {
-  "data": {"boundary": "timezonefinder 8.2.0", "tzdata": "2026f"},
+  "data": {"boundary": "timezonefinder 9.3.0", "boundary_data": "4.2026.6", "geoip": 1797011341, "tzdata": "2026f"},
   "generated": 1797271536,
   "leap": {
     "dtai": 37,
@@ -79,9 +79,20 @@ At the top level, what the response is:
 | `generated` | UTC epoch the response was evaluated at |
 | `refresh_after` | When to ask again at the latest: `generated` plus 7 days |
 | `location` | The position the answer was found for. `null` when pinned |
-| `data` | `tzdata`: the host's tzdata release, from `tzdata.zi`. `boundary`: what found the zone from the position, and its version |
+| `data` | What the answer came from: see below |
 | `tz` | The timezone |
 | `leap` | The leap-second state, or `null` |
+
+### `data`
+
+For tracing a difference between two answers. A client can ignore it.
+
+| Field | Meaning |
+| --- | --- |
+| `tzdata` | The host's tzdata release, from its `tzdata.zi`. `null` if the host lacks that file |
+| `boundary` | What finds the zone from a position, and its version |
+| `boundary_data` | The version of the zone boundaries it uses (the `timezonefinder-data` package). `null` where they are part of `boundary`, timezonefinder before 8.3 |
+| `geoip` | When MaxMind built the GeoLite2 database in use, Unix time. `null` without one |
 
 ### `location`
 
@@ -119,7 +130,7 @@ effective offset = offset + (dst ? dst_offset : 0)
 | `dst_offset` | The DST adjustment, seconds. While DST is off it is the amount DST will next apply, so a client can show it, or 0 if DST never applies again (Eucla, Apia) |
 | `dst` | Whether `dst_offset` applies |
 
-The states come from the host's tzdata, through Python `zoneinfo` (the state at an instant) and one `zdump` run per request (the transitions). The service follows whatever that tzdata build says, and does not reinterpret rearguard or vanguard data: Ubuntu's build, for instance, gives Dublin a positive DST in summer.
+The states come from the host's tzdata, through Python `zoneinfo` (the state at an instant) and one `zdump` run per request (the transitions), each checked against the other: if they differ the answer is a 500, never a schedule with a change missing. The service follows whatever that tzdata build says, and does not reinterpret rearguard or vanguard data: Ubuntu's build, for instance, gives Dublin a positive DST in summer.
 
 `ambiguous` is true when any of these holds:
 
@@ -148,7 +159,7 @@ From the host tzdata's `leap-seconds.list` (`TZINFO_LEAP_SECONDS`, by default `/
 
 `/health` answers `{"status": "ok"}` while the process is up.
 
-`/ready` checks each dependency: `zdump`, `timezonefinder`, `geoip` (the GeoLite2 database loaded) and `leap_seconds` (the table readable, valid and not expired). It answers 200 with `"status": "ready"` when the first three are, and 503 with `"not_ready"` otherwise. `leap_seconds` is reported, but as `/tzinfo` answers without it, stale tzdata does not make the service unready.
+`/ready` checks each dependency: `zdump` (a whole schedule made with it, at most once a minute), `timezonefinder`, `geoip` (the GeoLite2 database loaded) and `leap_seconds` (the table readable, valid and not expired). It answers 200 with `"status": "ready"` when the first three are, and 503 with `"not_ready"` otherwise. `leap_seconds` is reported, but as `/tzinfo` answers without it, stale tzdata does not make the service unready.
 
 ## Errors
 
@@ -165,7 +176,7 @@ Every error is JSON with an HTTP status:
 | 405 | `method_not_allowed` (anything but `GET`) |
 | 422 | `timezone_not_found` (no zone at the position), `geoip_unresolvable` (a private or local address) |
 | 429 | `rate_limited`: over 12 requests an hour per address (IPv6: per /64), bursts of 4. `Retry-After` is set |
-| 500 | `timezone_database_error`, `zdump_failed`, `internal_error` |
+| 500 | `timezone_database_error` (no database, or it was replaced while it was read), `zdump_failed` (no transitions, or ones that `zoneinfo` does not agree with), `internal_error` |
 | 503 | `geoip_unavailable` |
 | 504 | `zdump_timeout` |
 

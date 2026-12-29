@@ -9,6 +9,8 @@ Group=www-data
 # Reads the GeoIP database in /var/lib/smol-tzinfo (group smol-tzinfo).
 SupplementaryGroups=smol-tzinfo
 WorkingDirectory=/opt/smol-tzinfo
+# timezonefinder and its boundaries, kept current by smol-tzinfo-boundaries.
+Environment=PYTHONPATH=/var/lib/smol-tzinfo-boundaries/current
 Environment=TZINFO_GEOIP_DB=/var/lib/smol-tzinfo/GeoLite2-City.mmdb
 # Behind Apache or nginx on the Unix socket: the last X-Forwarded-For address is the client.
 Environment=TZINFO_TRUST_PROXY=1

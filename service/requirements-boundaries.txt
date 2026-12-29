@@ -1,0 +1,6 @@
+# The zone boundaries, and the code that reads them. Data, not a dependency to
+# pin: kept at the newest release by smol_tzinfo/update_boundaries.py, on a
+# timer. The two go together: a data release can need a newer timezonefinder.
+# So there is no upper limit here: a release is used only once it is checked.
+timezonefinder>=8.2
+timezonefinder-data; python_version >= "3.11"  # before that, inside timezonefinder

@@ -36,8 +36,11 @@ jobs:
       - name: Tests
         run: |
           python3 -m venv "$RUNNER_TEMP/venv"
-          "$RUNNER_TEMP/venv/bin/pip" install -q -r service/requirements.txt
-          cd service && "$RUNNER_TEMP/venv/bin/python" -m unittest discover -s tests -t .
+          "$RUNNER_TEMP/venv/bin/pip" install -q -r service/requirements.lock
+          cd service
+          mkdir -p "$RUNNER_TEMP/boundaries"
+          STATE_DIRECTORY="$RUNNER_TEMP/boundaries" "$RUNNER_TEMP/venv/bin/python" -m smol_tzinfo.update_boundaries
+          PYTHONPATH="$RUNNER_TEMP/boundaries/current" "$RUNNER_TEMP/venv/bin/python" -m unittest discover -s tests -t .
 
   release:
     needs: test

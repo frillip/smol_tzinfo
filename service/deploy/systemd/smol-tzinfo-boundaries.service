@@ -1,0 +1,36 @@
+[Unit]
+Description=Update the zone boundaries for smol_tzinfo
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+# Not root: it installs and runs new code from PyPI. It can write only its own
+# two folders, not the application, nor the GeoIP database.
+User=smol-tzinfo
+Group=smol-tzinfo
+StateDirectory=smol-tzinfo-boundaries
+StateDirectoryMode=0755
+RuntimeDirectory=smol-tzinfo-boundaries
+Environment=HOME=/var/lib/smol-tzinfo-boundaries
+WorkingDirectory=/opt/smol-tzinfo
+ExecStart=/opt/smol-tzinfo/.venv/bin/python -m smol_tzinfo.update_boundaries
+# "+": as root, as a restart needs. All it takes from the above is whether a
+# file exists.
+ExecStartPost=+/bin/sh -c 'if [ -e /run/smol-tzinfo-boundaries/changed ]; then systemctl try-restart smol-tzinfo.service; fi'
+TimeoutStartSec=15min
+UMask=0022
+
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectHome=true
+ProtectSystem=strict
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+# The MaxMind licence key and the database: this account's too, but no
+# business of this unit's.
+InaccessiblePaths=-/etc/smol-tzinfo -/var/lib/smol-tzinfo

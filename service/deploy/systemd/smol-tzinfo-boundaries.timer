@@ -1,0 +1,12 @@
+[Unit]
+Description=Scheduled zone boundary update for smol_tzinfo
+
+[Timer]
+# A few releases a year, after tzdata's own.
+OnCalendar=Wed *-*-* 04:45:00
+RandomizedDelaySec=30m
+Persistent=true
+Unit=smol-tzinfo-boundaries.service
+
+[Install]
+WantedBy=timers.target

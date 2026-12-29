@@ -189,7 +189,7 @@ class ClientCTests(unittest.TestCase):
             depth, key, text = limits(sent)
             self.assertTrue(depth <= DEPTH_MAX and key <= KEY_MAX and text <= TEXT_MAX, (depth, key, text))
             self.assertLessEqual(len(sent["tz"]["zone"]), ZONE_MAX)
-            self.assertLessEqual(max(map(len, sent["data"].values())), DATA_MAX)
+            self.assertLessEqual(max(len(text) for text in sent["data"].values() if isinstance(text, str)), DATA_MAX)
 
     def test_positions(self):
         sent = self.check_all([self.get(query) for query in (
