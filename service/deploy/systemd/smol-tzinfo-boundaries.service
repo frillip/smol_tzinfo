@@ -1,5 +1,5 @@
 [Unit]
-Description=Update the zone boundaries for smol_tzinfo
+Description=Update the zone boundaries for SmolTzinfo
 Wants=network-online.target
 After=network-online.target
 

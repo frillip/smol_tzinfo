@@ -1,5 +1,5 @@
 [Unit]
-Description=Scheduled zone boundary update for smol_tzinfo
+Description=Scheduled zone boundary update for SmolTzinfo
 
 [Timer]
 # A few releases a year, after tzdata's own.
