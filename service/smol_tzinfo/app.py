@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""smol_tzinfo web service: timezone information for clocks and embedded devices.
+"""SmolTzinfo web service: timezone information for clocks and embedded devices.
 
 Public endpoint:
     GET /smol/tzinfo/api/v1/tzinfo
@@ -67,7 +67,7 @@ DEFAULT_TRANSITION_YEARS = 5
 DEFAULT_MAX_TRANSITIONS = 8
 DEFAULT_VALIDITY_SECONDS = 7 * 24 * 60 * 60
 DEFAULT_MMDB_CHECK_INTERVAL = 60
-DEFAULT_RATE_PER_HOUR = 12          # per address (IPv6: per /64), as smol_assist
+DEFAULT_RATE_PER_HOUR = 12          # per address (IPv6: per /64), as SmolAssist
 DEFAULT_RATE_BURST = 4
 DEFAULT_LEAP_SECONDS_PATH = "/usr/share/zoneinfo/leap-seconds.list"
 NTP_UNIX_EPOCH_DELTA = 2208988800

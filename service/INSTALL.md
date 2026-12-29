@@ -1,4 +1,4 @@
-# smol_tzinfo service: installation
+# SmolTzinfo service: installation
 
 The model: Ubuntu or Debian, systemd, a Python virtual environment, Gunicorn
 on a Unix socket behind Apache or nginx, which terminate HTTPS. The examples

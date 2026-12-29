@@ -1,5 +1,5 @@
 [Unit]
-Description=smol_tzinfo timezone web service
+Description=SmolTzinfo timezone web service
 After=network.target
 
 [Service]

@@ -1,4 +1,4 @@
-# smol_tzinfo API, version 1
+# SmolTzinfo API, version 1
 
 Base path: `/smol/tzinfo/api/v1/`. GET only. Responses are JSON with keys in
 alphabetical order. Times are Unix seconds, UTC.

@@ -1,4 +1,4 @@
-"""The per-address rate limit: smol_assist's, with the clock passed in."""
+"""The per-address rate limit: SmolAssist's, with the clock passed in."""
 
 from __future__ import annotations
 

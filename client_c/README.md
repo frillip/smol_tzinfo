@@ -12,7 +12,7 @@ the response's bytes, and UTC.
 | `tzinfo_response.c/.h` | The response read as it arrives, in pieces of any size, never held whole: the schedule, the leap seconds and the diagnostics, or why it was refused. Taken whole or not at all |
 | `tzinfo_schedule.c/.h` | Local time: the state in force at an instant, the next change, whether the schedule still covers it, and when to ask again |
 | `tzinfo_leap.c/.h` | TAI−UTC at an instant, or why the service's leap seconds must not be used |
-| `tzinfo_json.c/.h` | The JSON reader underneath. Generated from smol_assist's (below) |
+| `tzinfo_json.c/.h` | The JSON reader underneath. Generated from SmolAssist's (below) |
 
 Not here, because it depends on where the client runs: the fetch (HTTPS, TLS
 buffers), when to retry, and where the schedule is stored. Nor is the POSIX
@@ -68,7 +68,7 @@ changes are kept, 12 bytes each.
 
 ## The JSON reader
 
-`tzinfo_json.[ch]` are generated: smol_assist's `client_c/assist_json.[ch]`
+`tzinfo_json.[ch]` are generated: SmolAssist's `client_c/assist_json.[ch]`
 with the names changed, so that one firmware can hold both clients, and with
 this service's limits. Make a fix there, then:
 

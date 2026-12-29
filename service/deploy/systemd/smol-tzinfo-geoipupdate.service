@@ -1,5 +1,5 @@
 [Unit]
-Description=Update the MaxMind GeoLite2 City database for smol_tzinfo
+Description=Update the MaxMind GeoLite2 City database for SmolTzinfo
 Documentation=https://dev.maxmind.com/geoip/updating-databases/
 Wants=network-online.target
 After=network-online.target

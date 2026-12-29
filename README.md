@@ -1,4 +1,4 @@
-# smol_tzinfo
+# SmolTzinfo
 
 A timezone service you host yourself, for clocks and embedded devices. Send a
 position, an IANA zone name, or nothing at all (GeoIP). Get back the zone, the

@@ -1,5 +1,5 @@
 [Unit]
-Description=Scheduled MaxMind GeoLite2 City database update for smol_tzinfo
+Description=Scheduled MaxMind GeoLite2 City database update for SmolTzinfo
 
 [Timer]
 # GeoLite databases are published on Tuesdays and Fridays. Run after the
