@@ -28,6 +28,16 @@ sudo adduser --system --group --no-create-home --home /var/lib/smol-tzinfo smol-
 sudo install -d -o smol-tzinfo -g smol-tzinfo -m 0750 /var/lib/smol-tzinfo
 ```
 
+Zones' old names (`Asia/Calcutta`, `US/Eastern`, `GB`) are a package of their
+own on newer systems, Ubuntu 24.04 and Debian 13 among them. Without it a
+request for one answers `404 unknown_zone`; positions and GeoIP do not need
+it:
+
+```bash
+ls /usr/share/zoneinfo/Asia/Calcutta           # there already on older systems
+sudo apt install tzdata-legacy                 # if not
+```
+
 Python 3.10 or later. The rules, `zdump` and the leap-second table come from
 the host:
 
@@ -257,5 +267,6 @@ sudo systemctl restart smol-tzinfo.service                 # and disable the tim
 | `/ready` says `"zdump": false`, or answers are `zdump_failed` | `journalctl -u smol-tzinfo.service`: a line `zdump` printed that was not understood, or where it and `zoneinfo` disagree. Usually a new `libc-bin` or `tzdata` |
 | `smol-tzinfo-boundaries.service` failed | Its journal says what the check found. A zone not in the host's `tzdata`: `tzdata` is behind. The service goes on with the boundaries it had |
 | `No module named 'timezonefinder'` in the journal | The boundaries were never installed (§2) |
+| `404 unknown_zone` for an old name, `US/Eastern` say | `tzdata-legacy` is not installed (§1) |
 | Everything answers `429` | The front end is not passing `X-Forwarded-For` (§6) |
 | `502` from the front end | `journalctl -u smol-tzinfo.service`, and that `www-data` is the front end's account |

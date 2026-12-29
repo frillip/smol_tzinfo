@@ -27,7 +27,7 @@ A request is one of three kinds, and `source` in the response says which:
 
 - **`lat` and `lon`** are decimal degrees, both or neither. Round the position before sending it: two decimals (about 1 km) are enough almost everywhere, and the answer says when they are not (`ambiguous`).
 - **`prec`**, 0–6, is the number of decimal places the position was rounded to. It sets the rounding cell used for `radius_m` and the ambiguity test. Without it, each coordinate's precision is taken from the number of decimals it was sent with, trailing zeros included, up to 6.
-- **`zone`** is an IANA timezone name, matched without regard to case against the host's tzdata. Aliases are accepted where the host's tzdata installs them, and are returned as tzdata spells them. It cannot be combined with `lat`, `lon` or `prec`.
+- **`zone`** is an IANA timezone name, matched without regard to case against the host's tzdata. Old names and other aliases (`Asia/Calcutta`) are accepted where the host has them (`tzdata-legacy` on newer Debian and Ubuntu), and are returned as asked for, not as the zone they link to. It cannot be combined with `lat`, `lon` or `prec`.
 
 ### Response
 
