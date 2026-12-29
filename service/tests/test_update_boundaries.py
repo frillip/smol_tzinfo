@@ -19,6 +19,9 @@ from smol_tzinfo.update_boundaries import UpdateError
 PYTHON = f"py{sys.version_info.major}.{sys.version_info.minor}+"
 
 
+IN_THE_VENV = update_boundaries.in_the_venv
+
+
 class UpdateTests(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -28,6 +31,10 @@ class UpdateTests(unittest.TestCase):
         self.fails = None      # "report", "install" or "check"
         self.commands = []
         patcher = patch.object(update_boundaries, "run", self.run_command)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.venv = []         # where the tests run, they may well be in it
+        patcher = patch.object(update_boundaries, "in_the_venv", lambda: self.venv)
         patcher.start()
         self.addCleanup(patcher.stop)
 
@@ -112,10 +119,19 @@ class UpdateTests(unittest.TestCase):
         self.assertEqual([name.rsplit("-", 1)[1] for name in self.folders()], ["4.2027.1", "4.2027.2"])
 
     def test_left_in_the_venv(self):
-        # pip then offers nothing, or only one of the two.
-        for self.offered in ({}, {"timezonefinder-data": "4.2026.6"}):
-            with self.assertRaisesRegex(UpdateError, "uninstall"):
+        for self.venv in (["timezonefinder"], ["timezonefinder-data"], ["timezonefinder", "timezonefinder-data"]):
+            with self.assertRaisesRegex(UpdateError, "timezonefinder.* in the venv"):
                 self.update()
+        self.assertEqual((self.commands, self.folders()), ([], []))
+
+    def test_what_is_in_the_venv(self):
+        packages = self.state / "site-packages"
+        for name in ("Flask-3.1.3", "timezonefinder_data-4.2026.6"):
+            folder = packages / f"{name}.dist-info"
+            folder.mkdir(parents=True)
+            (folder / "METADATA").write_text("Metadata-Version: 2.1\nName: {}\nVersion: {}\n".format(*name.split("-")))
+        with patch.object(update_boundaries.site, "getsitepackages", lambda: [str(packages)]):
+            self.assertEqual(IN_THE_VENV(), ["timezonefinder-data"])
 
     def test_the_boundaries_in_use_do_not_judge(self):
         with patch.dict(os.environ, {"PYTHONPATH": "/in/use"}):

@@ -69,6 +69,9 @@ sudo unattended-upgrade --dry-run --debug 2>&1 | grep -i 'allowed origins'
 
 ## 2. Application
 
+For a first installation. Over an existing one, go to *Updating*: this alone
+leaves in the venv what an older version had there.
+
 ```bash
 sudo install -d -o root -g root -m 0755 /opt/smol-tzinfo
 sudo cp -r smol_tzinfo wsgi.py requirements.lock requirements-boundaries.txt /opt/smol-tzinfo/
@@ -214,12 +217,14 @@ to serve other hosts, put the front end back (§6).
 
 ## Updating
 
-Once, from a version that had `timezonefinder` in the venv, first take it out.
-The running service has it in memory, and goes on with it until the restart:
+Once, from a version that had `timezonefinder` in the venv, first make the venv
+again: the updater refuses to run while either of the boundaries' packages is
+in it. The running service has what it needs in memory, and goes on until the
+restart:
 
 ```bash
-sudo /opt/smol-tzinfo/.venv/bin/pip uninstall -y timezonefinder timezonefinder-data
-sudo rm -f /opt/smol-tzinfo/requirements.txt
+sudo rm -rf /opt/smol-tzinfo/.venv /opt/smol-tzinfo/requirements.txt
+sudo python3 -m venv /opt/smol-tzinfo/.venv
 ```
 
 From a checkout or unpacked release of the new version:
@@ -266,6 +271,7 @@ sudo systemctl restart smol-tzinfo.service                 # and disable the tim
 | `/ready` says `"leap_seconds": false` (readiness itself is not affected) | An old `tzdata`: `sudo apt install --only-upgrade tzdata` |
 | `/ready` says `"zdump": false`, or answers are `zdump_failed` | `journalctl -u smol-tzinfo.service`: a line `zdump` printed that was not understood, or where it and `zoneinfo` disagree. Usually a new `libc-bin` or `tzdata` |
 | `smol-tzinfo-boundaries.service` failed | Its journal says what the check found. A zone not in the host's `tzdata`: `tzdata` is behind. The service goes on with the boundaries it had |
+| `timezonefinder` or `timezonefinder-data` `in the venv itself` in that journal | *Updating*, first step: make the venv again |
 | `No module named 'timezonefinder'` in the journal | The boundaries were never installed (§2) |
 | `404 unknown_zone` for an old name, `US/Eastern` say | `tzdata-legacy` is not installed (§1) |
 | Everything answers `429` | The front end is not passing `X-Forwarded-For` (§6) |

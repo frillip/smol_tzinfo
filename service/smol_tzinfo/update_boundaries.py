@@ -18,9 +18,12 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
+import site
 import subprocess
 import sys
+from importlib.metadata import distributions
 from pathlib import Path
 
 APP = Path(__file__).resolve().parents[1]
@@ -42,6 +45,17 @@ def run(command: list[str], **kwargs) -> str:
     return result.stdout
 
 
+def in_the_venv() -> list[str]:
+    """The boundaries' packages that the venv itself has: none, where all is well.
+
+    pip would count one as installed and leave it out of the folder, and the
+    service would go on with that copy, never updated, without a word.
+    """
+    names = {re.sub(r"[-_.]+", "-", item.metadata["Name"] or "").lower()
+             for item in distributions(path=site.getsitepackages())}
+    return sorted(names & {"timezonefinder", "timezonefinder-data"})
+
+
 def newest(environment: dict[str, str]) -> dict[str, str]:
     """What pip would add to the venv: name to version.
 
@@ -51,7 +65,7 @@ def newest(environment: dict[str, str]) -> dict[str, str]:
     report = json.loads(run([*PIP, "--dry-run", "--report", "-", "-r", str(REQUIREMENTS)], env=environment))
     found = {item["metadata"]["name"].lower(): item["metadata"]["version"] for item in report["install"]}
     if "timezonefinder" not in found:
-        raise UpdateError("timezonefinder is in the venv itself: uninstall it there (INSTALL.md, Updating)")
+        raise UpdateError("pip did not offer timezonefinder")
     return found
 
 
@@ -62,6 +76,9 @@ def check(folder: Path, environment: dict[str, str]) -> None:
 
 def update(state: Path) -> bool:
     """True if `current` moved."""
+    left = in_the_venv()
+    if left:
+        raise UpdateError(f"{' and '.join(left)} in the venv itself: make it again (INSTALL.md, Updating)")
     # The packages to be judged must not judge themselves, nor help pip.
     environment = {name: value for name, value in os.environ.items() if name != "PYTHONPATH"}
     packages = newest(environment)
