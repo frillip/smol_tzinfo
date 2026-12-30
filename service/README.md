@@ -105,6 +105,8 @@ python3 -m unittest discover -s tests -t .
   exit status 0, and the database installed in each way a host may have it.
 - `test_update_boundaries.py`, `test_check_boundaries.py`: the boundary
   updater, pip played, and what it refuses.
+- `test_ratelimit.py`: the limiter by itself, and what a flood of addresses
+  can cost.
 - `test_leap_seconds.py`: the `leap` object, from the file tzdata 2026f
   installs and edited copies of it.
 - `test_client_c.py`: the contract test. The service's own responses read by

@@ -877,7 +877,7 @@ class TzInfoService:
             "generated": now_epoch,
             "leap": self.leap_seconds.state(now_epoch),
             "location": None if lat is None else {"lat": lat, "lon": lon, "radius_m": radius_m},
-            "refresh_after": now_epoch + DEFAULT_VALIDITY_SECONDS,
+            "refresh_after": min(now_epoch + DEFAULT_VALIDITY_SECONDS, UINT32_MAX),
             "source": source,
             "tz": tz_data,
             "version": PROTOCOL_VERSION,

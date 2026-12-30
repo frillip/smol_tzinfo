@@ -35,6 +35,9 @@ First release from this repository. The service was part of smol_clock
 - **`requirements.lock`:** exact versions, with hashes, of everything else.
 - **`data`** also names the boundaries' version (`boundary_data`) and the
   GeoLite2 database's build time (`geoip`).
+- **The rate limit's cost is bounded:** at most 10,000 addresses are
+  remembered, and each request forgets up to two idle ones, where past 10,000
+  each new address had looked through them all.
 - **Accounts:** the application is owned by root, and the MaxMind licence key
   is readable only by the updater's account, `smol-tzinfo`, no longer by the
   web service.

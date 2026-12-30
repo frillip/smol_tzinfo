@@ -113,7 +113,7 @@ A client that moves should keep its own full-precision position beside the respo
 | `next` | The states to come, each in force from its `transition_utc`, in order. Up to `TZINFO_MAX_TRANSITIONS` (8) within `TZINFO_TRANSITION_YEARS` (5) years |
 | `horizon_start` | The same as `current[0].transition_utc` |
 | `horizon_end` | The first transition not in `next`, or 4294967295 if there is none. The schedule is complete up to it |
-| `posix` | The zone's ongoing rule as a POSIX TZ string, the last line of its TZif file. `""` if the file has none. A client's fallback past `horizon_end` |
+| `posix` | The zone's ongoing rule as a POSIX TZ string, the last line of its TZif file. `""` if the file has none. A stopgap past `horizon_end`, when no new answer can be had, and not always right: it holds from the *file's* last transition, which can be long after `horizon_end`. A zone whose changes to come are listed one by one goes by another rule until then: `Asia/Gaza` and `Asia/Hebron` in tzdata 2026f, where it is wrong on about one day in fourteen |
 | `ambiguous` | The zone may be wrong for the true position. See below |
 | `geoip_mismatch` | `gnss` only: MaxMind places the caller's address in another zone. A diagnostic, and expected for a client away from its network's registered location |
 | `geoip_zone` | MaxMind's zone. Present only when `geoip_mismatch` is true |

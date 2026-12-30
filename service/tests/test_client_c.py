@@ -57,6 +57,32 @@ KEY_MAX, DEPTH_MAX, TEXT_MAX, ZONE_MAX, DATA_MAX = 15, 5, 63, 47, 31
 CALLER = "192.0.2.1"
 
 
+# Zone and why: each was right by one reading of the rules and wrong by another.
+ODD_ZONES = (
+    "Europe/London",            # summer time all winter, 1968 to 1971
+    "Europe/Dublin",            # negative DST: winter is the exception
+    "Africa/Casablanca",        # the same, for Ramadan
+    "Asia/Gaza",                # changes to come listed one by one
+    "Africa/Windhoek",          # negative DST until 2017
+    "Africa/Cairo",             # DST dropped, taken up and dropped again
+    "America/Sao_Paulo",        # DST abolished, 2019
+    "Asia/Tehran",              # 2022
+    "Asia/Amman",               # 2022: DST made permanent
+    "Europe/Istanbul",          # 2016: the same
+    "Europe/Moscow",            # permanent summer, 2011, then permanent winter, 2014
+    "Asia/Almaty",              # a new standard offset, 2024
+    "America/Nuuk",             # offset and DST both, 2023
+    "Pacific/Apia",             # a day skipped, 30 December 2011
+    "America/Caracas",          # half an hour, 2007 and 2016
+    "Australia/Lord_Howe",      # DST of half an hour
+    "Antarctica/Troll",         # DST of two
+    "Asia/Kathmandu", "America/New_York", "Etc/GMT+12", "Etc/GMT-14",
+)
+DAYS = ((1970, 1, 1), (1971, 10, 30), (1974, 1, 5), (1996, 3, 30), (2007, 12, 8), (2011, 3, 26), (2011, 12, 29),
+        (2014, 10, 25), (2016, 9, 6), (2019, 2, 15), (2022, 10, 20), (2024, 2, 28), (2026, 12, 30), (2030, 1, 5),
+        (2037, 12, 31), (2038, 1, 19), (2087, 5, 1), (2099, 12, 31), (2106, 2, 6))
+
+
 def compile_c(out: Path, main: Path, standard: str) -> None:
     cc = shutil.which("gcc") or shutil.which("cc")
     if cc is None:
@@ -170,7 +196,8 @@ class ClientCTests(unittest.TestCase):
         self.assertEqual((got.get("dtai"), got.get("since")), (sent["dtai"], sent["since"]))
         self.assertEqual((got.get("next_utc"), got.get("next_dtai")),
                          (sent["next"]["utc"], sent["next"]["dtai"]) if sent["next"] else (None, None))
-        usable = sent["file_valid"] and sent["hash_valid"] and generated < sent["expires"]
+        usable = (sent["file_valid"] and sent["hash_valid"] and generated < sent["expires"]
+                  and sent["dtai"] is not None)                      # none before 1972
         self.assertEqual(got["use"] == "usable", usable, got["use"])
         if usable:
             change = sent["next"]["dtai"] - sent["dtai"] if sent["next"] else 0
@@ -190,6 +217,28 @@ class ClientCTests(unittest.TestCase):
             self.assertTrue(depth <= DEPTH_MAX and key <= KEY_MAX and text <= TEXT_MAX, (depth, key, text))
             self.assertLessEqual(len(sent["tz"]["zone"]), ZONE_MAX)
             self.assertLessEqual(max(len(text) for text in sent["data"].values() if isinstance(text, str)), DATA_MAX)
+
+    def test_other_times(self):
+        # As if asked then: zones whose rules changed in an odd way, on days
+        # around those changes and at the ends of what 32 bits hold.
+        service = self.app.extensions["smol_tzinfo"]
+        records = {}                                                 # zdump once a zone, the same for any day
+        real = service._zdump_records
+
+        def once(zone, *span):
+            if (zone, span) not in records:
+                records[zone, span] = real(zone, *span)
+            return records[zone, span]
+
+        bodies = []
+        with patch.object(service, "_zdump_records", once), self.app.app_context():
+            for zone in ODD_ZONES:
+                for day in DAYS:
+                    now = int(datetime(*day, 12, tzinfo=timezone.utc).timestamp())
+                    answer = service.build_response(zone, "pinned", now, lat=None, lon=None, radius_m=None)
+                    bodies.append(self.app.json.dumps(answer).encode())
+        for sent in self.check_all(bodies):
+            self.assertLessEqual(sent["tz"]["current"][0]["transition_utc"], sent["generated"])
 
     def test_positions(self):
         sent = self.check_all([self.get(query) for query in (

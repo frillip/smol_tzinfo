@@ -122,7 +122,10 @@ static void print_schedule(const TzinfoSchedule *schedule)
                entry->dst_active ? "true" : "false");
     }
     printf("], \"probes\": [");
-    for (probe = 0; schedule->valid && probe < PROBES; probe++)
+    // Up to the end of 32 bits, where a client's time ends too.
+    for (probe = 0; schedule->valid && probe < PROBES &&
+                    probe * PROBE_STEP_S <= UINT32_MAX - schedule->generated_utc;
+         probe++)
     {
         print_probe(schedule, (uint32_t)(schedule->generated_utc + probe * PROBE_STEP_S),
                     probe == 0U);
