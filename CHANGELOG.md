@@ -15,6 +15,9 @@ First release from this repository. The service was part of smol_clock
 - **`client_c/`:** the portable C99 core of a client: the request, a streaming
   reader of the response, local time by the schedule, and leap seconds. No
   allocation, no floating point.
+  It refuses an answer that does not hold together: `next` missing, two states
+  in force, times not around `generated`, an offset out of range, `leap.next`
+  neither `null` nor whole. TAI−UTC is not given for a time before it applied.
 - **The contract test** (`service/tests/test_client_c.py`): responses rendered
   by the service read by `client_c` on every test run, every zone among them,
   and `client_c`'s queries answered by the service.

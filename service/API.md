@@ -221,8 +221,15 @@ what must not change without a version 2:
   5 deep, strings up to 63. Past them it carries on, so an added member cannot
   stop it: a longer key matches nothing, a deeper container is skipped. It
   drops a longer `posix`, and refuses a zone name over 47.
-- `next` must be there even when it is empty: the C reader takes a missing one
-  for an empty one, and would miss the changes.
+- The C reader refuses an answer, whole, unless: `current` holds one state and
+  `next` is there, empty or not; `current`'s transition is at or before
+  `generated`, and `next`'s first, `horizon_end` and `refresh_after` are after
+  it; each effective offset is within 86399 seconds; and `leap`, if not `null`,
+  has `file_valid`, `hash_valid` and `next` (`null` or an object with both its
+  members). What `leap` says is judged only when it is used, so an odd leap
+  file costs nobody their time zone.
+- Clients with a `client_c` from before that take a
+  missing `next` for an empty one, and would miss the changes.
 - Smol Clocks not yet on `client_c/`: a body of up to 8192 bytes, and `next` up
   to 64 entries.
 - Checked on every change: `service/tests/test_client_c.py` renders responses

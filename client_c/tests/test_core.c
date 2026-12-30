@@ -50,9 +50,9 @@ static void read_fixture(const char *name, char *out, size_t size)
 // text with the first from in it replaced by to, in a buffer of its own.
 static const char *replaced(const char *text, const char *from, const char *to)
 {
-    static char buffers[2][4096];
+    static char buffers[4][4096]; // so three can be made from each other
     static unsigned turn;
-    char *out = buffers[turn++ % 2U];
+    char *out = buffers[turn++ % 4U];
     const char *at = strstr(text, from);
 
     if (at == NULL)
@@ -78,7 +78,7 @@ static void count_event(void *context, const TzinfoJsonPath *path, TzinfoJsonEve
 {
     (void)context;
     (void)text;
-    json_values += event != TZINFO_JSON_OBJECT_END;
+    json_values += event != TZINFO_JSON_OBJECT_END && event != TZINFO_JSON_ARRAY_END;
     json_cut += truncated || (path->depth != 0U && path->level[path->depth - 1U].cut);
     CHECK(length < TZINFO_JSON_TEXT_BYTES && path->depth <= TZINFO_JSON_DEPTH);
 }
@@ -277,6 +277,10 @@ static void test_any_order(void)
 }
 
 
+#define ENTRY(offset, amount, dst, utc)                                         \
+    "{\"dst\": " dst ", \"dst_offset\": " #amount ", \"offset\": " #offset ", " \
+    "\"transition_utc\": " #utc "}"
+
 static void test_refused(void)
 {
     static TzinfoResponse r;
@@ -309,12 +313,33 @@ static void test_refused(void)
         {"\"current\": [", "\"currant\": [", TZINFO_PARSE_MISSING},
         {"\"next\": [", "\"next\": [5, ", TZINFO_PARSE_MISSING},
         {"\"next\": [", "\"next\": null, \"was\": [", TZINFO_PARSE_MISSING},
+        // The array itself missing, empty of states, or there twice.
+        {"\"next\": [", "\"was\": [", TZINFO_PARSE_MISSING},
+        {"\"next\": [", "\"next\": [[], ", TZINFO_PARSE_MISSING},
+        {"\"next\": [", "\"next\": [{}, ", TZINFO_PARSE_MISSING},
+        {"\"next\": [", "\"next\": {}, \"was\": [", TZINFO_PARSE_MISSING},
+        {"\"next\": [", "\"next\": [], \"next\": [", TZINFO_PARSE_MISSING},
+        {"\"current\": [", "\"current\": [], \"was\": [", TZINFO_PARSE_MISSING},
+        {"\"current\": [", "\"current\": {}, \"was\": [", TZINFO_PARSE_MISSING},
+        {"\"current\": [", "\"current\": [" ENTRY(0, 3600, "false", 1792889999) ", ",
+         TZINFO_PARSE_MISSING},
+        {"\"current\": [", "\"current\": [" ENTRY(0, 3600, "false", 1792889999) "], \"current\": [",
+         TZINFO_PARSE_MISSING},
         {"\"transition_utc\": 1806195600", "\"transition\": 1806195600", TZINFO_PARSE_MISSING},
         {"\"dst\": true,", "\"dst\": 1,", TZINFO_PARSE_MISSING},
         {"\"offset\": 0,", "\"offset\": 0.0,", TZINFO_PARSE_MISSING},
         {"\"offset\": 0,", "\"offset\": 86400,", TZINFO_PARSE_RANGE},
         {"\"offset\": 0,", "\"offset\": -86400,", TZINFO_PARSE_RANGE},
         {"\"dst_offset\": 3600,", "\"dst_offset\": 32768,", TZINFO_PARSE_RANGE},
+        // Each part in range, and not what they make.
+        {"\"current\": [", "\"current\": [" ENTRY(86399, 1, "true", 1792889999) "], \"was\": [",
+         TZINFO_PARSE_RANGE},
+        {"\"current\": [", "\"current\": [" ENTRY(-86399, -1, "true", 1792889999) "], \"was\": [",
+         TZINFO_PARSE_RANGE},
+        // Made before the state in force, then at the first change, then stale.
+        {"\"generated\": 1797280184", "\"generated\": 1792889999", TZINFO_PARSE_ORDER},
+        {"\"generated\": 1797280184", "\"generated\": 1806195600", TZINFO_PARSE_ORDER},
+        {"\"refresh_after\": 1797884984", "\"refresh_after\": 1797280184", TZINFO_PARSE_ORDER},
         // The first change at, then before, the state in force.
         {"\"transition_utc\": 1806195600", "\"transition_utc\": 1792890000", TZINFO_PARSE_ORDER},
         {"\"transition_utc\": 1806195600", "\"transition_utc\": 5", TZINFO_PARSE_ORDER},
@@ -324,6 +349,10 @@ static void test_refused(void)
         {"\"horizon_end\": 1932598800", "\"horizon_end\": 1919293200", TZINFO_PARSE_ORDER},
         {"\"file_valid\": true,", "", TZINFO_PARSE_LEAP},
         {"\"next\": null", "\"next\": 5", TZINFO_PARSE_LEAP},
+        {"\"next\": null", "\"next\": []", TZINFO_PARSE_LEAP},
+        {"\"next\": null", "\"next\": {}", TZINFO_PARSE_LEAP},
+        {"\"next\": null", "\"was\": null", TZINFO_PARSE_LEAP},
+        {"\"leap\": {", "\"leap\": [], \"was\": {", TZINFO_PARSE_LEAP},
         {"\"next\": null", "\"next\": {\"utc\": 1814400000}", TZINFO_PARSE_LEAP},
         {"\"next\": null", "\"next\": {\"utc\": 1814400000, \"dtai\": 99999}", TZINFO_PARSE_LEAP},
         {"\"leap\": {", "\"leap\": 37, \"was\": {", TZINFO_PARSE_LEAP},
@@ -386,6 +415,47 @@ static void test_tolerated(void)
     CHECK(load(&r, replaced(replaced(pretty, "\"dtai\": 37", "\"dtai\": null"),
                             "\"expires\": 1814140800", "\"expires\": null")) == TZINFO_PARSE_OK);
     CHECK(r.leap.present && !r.leap.have_dtai && !r.leap.file_valid);
+
+    // An invalid leap file's odd change costs its leap seconds, not the zone.
+    CHECK(load(&r, replaced(pretty, "\"next\": null",
+                            "\"next\": {\"utc\": 1814400001, \"dtai\": 39}")) == TZINFO_PARSE_OK);
+    CHECK(r.schedule.valid && r.leap.have_next);
+
+    // Each time held against generated by itself, the others out of its way.
+    {
+        const char *late =
+            replaced(pretty, "\"refresh_after\": 1797884984", "\"refresh_after\": 4000000000");
+
+        CHECK(load(&r, late) == TZINFO_PARSE_OK);
+        CHECK(load(&r, replaced(late, "\"generated\": 1797280184", "\"generated\": 1806195600")) ==
+              TZINFO_PARSE_ORDER);
+        late = replaced(late, "\"next\": [", "\"next\": [], \"was\": [");
+        CHECK(load(&r, late) == TZINFO_PARSE_OK);
+        CHECK(load(&r, replaced(late, "\"generated\": 1797280184", "\"generated\": 1932598800")) ==
+              TZINFO_PARSE_ORDER);
+    }
+
+    // At the edges: made in the first second of the state in force, and in
+    // the last before a change; the widest offset; no change to come.
+    CHECK(load(&r, replaced(pretty, "\"generated\": 1797280184", "\"generated\": 1792890000")) ==
+          TZINFO_PARSE_OK);
+    CHECK(load(&r,
+               replaced(replaced(pretty, "\"generated\": 1797280184", "\"generated\": 1806195599"),
+                        "\"refresh_after\": 1797884984", "\"refresh_after\": 1806195600")) ==
+          TZINFO_PARSE_OK);
+    CHECK(load(&r, replaced(pretty, "\"current\": [",
+                            "\"current\": [" ENTRY(86398, 1, "true", 1792889999) "], "
+                                                                                 "\"was\": [")) ==
+              TZINFO_PARSE_OK &&
+          tzinfo_entry_offset(&r.schedule.entries[0]) == TZINFO_OFFSET_MAX);
+    // Not active, the amount is not in the offset.
+    CHECK(load(&r, replaced(pretty, "\"current\": [",
+                            "\"current\": [" ENTRY(86399, 1, "false", 1792889999) "], "
+                                                                                  "\"was\": [")) ==
+          TZINFO_PARSE_OK);
+    CHECK(load(&r, replaced(pretty, "\"next\": [", "\"next\": [], \"was\": [")) ==
+              TZINFO_PARSE_OK &&
+          r.schedule.count == 1);
 }
 
 
@@ -512,6 +582,9 @@ static void test_damaged(void)
             }
             CHECK(r.schedule.horizon_end_utc >
                   r.schedule.entries[r.schedule.count - 1U].utc_seconds);
+            CHECK(tzinfo_schedule_covers(&r.schedule, r.schedule.generated_utc) &&
+                  tzinfo_schedule_entry_at(&r.schedule, r.schedule.generated_utc) ==
+                      &r.schedule.entries[0]);
         }
     }
     CHECK(taken > 100U); // some do pass: a digit in a time, say
@@ -611,6 +684,20 @@ static void test_leap(void)
     CHECK(tzinfo_leap_at(&leap, NOW, &state) == TZINFO_LEAP_BAD_CHANGE && state.tai_utc_s == 0);
     leap.next_dtai = 37;
     CHECK(tzinfo_leap_at(&leap, NOW, &state) == TZINFO_LEAP_BAD_CHANGE);
+    leap.next_dtai = INT16_MIN;
+    CHECK(tzinfo_leap_at(&leap, NOW, &state) == TZINFO_LEAP_BAD_CHANGE);
+    leap.next_dtai = 38;
+    leap.next_utc = 1814400001UL; // not a midnight
+    CHECK(tzinfo_leap_at(&leap, NOW, &state) == TZINFO_LEAP_BAD_CHANGE && state.tai_utc_s == 0);
+    leap.next_utc = leap.since_utc; // no later than the value it would follow
+    CHECK(tzinfo_leap_at(&leap, NOW, &state) == TZINFO_LEAP_BAD_CHANGE);
+
+    // Before the value's own time: an earlier one held, which is not here.
+    leap = good_leap();
+    CHECK(tzinfo_leap_at(&leap, 1483228800UL, &state) == TZINFO_LEAP_USABLE);
+    CHECK(tzinfo_leap_at(&leap, 1483228799UL, &state) == TZINFO_LEAP_NOT_YET &&
+          state.tai_utc_s == 0 && state.expires_utc == 0);
+    CHECK(tzinfo_leap_at(&leap, 0, &state) == TZINFO_LEAP_NOT_YET);
 
     leap = good_leap();
     leap.present = false;
