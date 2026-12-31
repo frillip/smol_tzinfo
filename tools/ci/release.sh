@@ -25,6 +25,8 @@ check)
     *)
         git merge-base --is-ancestor HEAD "$3" || fail "$tag is not on $3"
         [ -n "$(notes)" ] || fail "CHANGELOG.md has no section '## $version'"
+        grep -q "^version=$version\$" library.properties || fail "library.properties is not at $version"
+        grep -q "SMOL_TZINFO_VERSION \"$version\"" src/SmolTzinfo.h || fail "src/SmolTzinfo.h is not at $version"
         ;;
     esac
     echo "$tag: checks pass"

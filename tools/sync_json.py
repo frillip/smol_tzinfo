@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""client_c/tzinfo_json.[ch]: the JSON reader, copied from smol_assist with its names changed.
+"""src/tzinfo_json.[ch]: the JSON reader, copied from smol_assist with its names changed.
 
   sync_json.py --smol-assist PATH          write the copies again, from a
                                            smol_assist checkout (or $SMOL_ASSIST)
@@ -7,7 +7,7 @@
                                            was edited here
   sync_json.py --check --smol-assist PATH  ...or if the original has moved on
 
-smol_assist's client_c/assist_json.[ch] is the original: a fix is made
+smol_assist's src/assist_json.[ch] is the original: a fix is made
 there, then brought here with this. The names change (assist to tzinfo) so
 that one firmware can hold both clients, and the limits are this service's
 (LIMITS, below); nothing else does.
@@ -24,8 +24,8 @@ import subprocess
 import sys
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-FILES = [("client_c/assist_json.h", "client_c/tzinfo_json.h"),
-         ("client_c/assist_json.c", "client_c/tzinfo_json.c")]
+FILES = [("src/assist_json.h", "src/tzinfo_json.h"),
+         ("src/assist_json.c", "src/tzinfo_json.c")]
 NAMES = [("smol_assist", "smol_tzinfo"), ("ASSIST_JSON", "TZINFO_JSON"),
          ("AssistJson", "TzinfoJson"), ("assist_json", "tzinfo_json")]
 # Each limit's value here, and why.

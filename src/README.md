@@ -1,8 +1,12 @@
-# client_c
+# The SmolTzinfo library
 
-The portable core of a `/tzinfo` client, in C99 with no dependencies beyond
-the C library: what a Smol Clock's ESP32 and the ESP32 library are built on,
-and any other embedded client can be. It allocates nothing and uses no
+The core of a `/tzinfo` client, in C99 with no dependencies beyond the C
+library: what a Smol Clock's ESP32 is built on, and any other embedded client
+can be. For Arduino, put the whole repository in the sketchbook's `libraries`
+folder (as `SmolTzinfo`), a clone or a git submodule, and include
+`SmolTzinfo.h`. Elsewhere, compile the `.c` files here.
+
+It allocates nothing and uses no
 floating point. It does not fetch, and never asks the time: the caller brings
 the response's bytes, and UTC.
 
@@ -21,6 +25,8 @@ rule evaluated: it is kept, for a client that wants to go past the horizon.
 ## Using it
 
 ```c
+#include <SmolTzinfo.h>
+
 static TzinfoSchedule zone;                     // in use; zeroed: nothing held
 static TzinfoResponse response;                 // needed only while reading
 char query[TZINFO_QUERY_BYTES];
@@ -40,7 +46,7 @@ const TzinfoEntry *now = tzinfo_schedule_entry_at(&zone, utc);
 if (now != NULL)                                // NULL: nothing held yet
     local = utc + tzinfo_entry_offset(now);
 if (tzinfo_schedule_due(&zone, utc))
-    /* ask again: API.md, Clients, for how often */;
+    /* ask again: service/API.md, Clients, for how often */;
 ```
 
 Past the horizon `tzinfo_schedule_entry_at()` still gives the last state, and
@@ -56,21 +62,21 @@ changes are kept, 12 bytes each.
 
 ## Tests
 
-- `tests/`: `make` runs the unit tests (`test_core.c`, with two real
+- `../tests/`: `make` runs the unit tests (`test_core.c`, with two real
   responses in `fixtures/`) with the address and undefined-behaviour
   sanitisers.
-- The contract test, `service/tests/test_client_c.py`, run with the service's
+- The contract test, `service/tests/test_library.py`, run with the service's
   tests: every zone the host has, positions, GeoIP, leap seconds and errors,
   rendered by the service and read by this code in random pieces, its local
   time checked against the host's own; and this code's queries put to the
-  service. It also runs the unit tests. `SMOL_TZINFO_C_DIR=/path/to/copy` runs
-  it against another copy of these files, such as a clock's.
+  service. It also runs the unit tests. `SMOL_TZINFO_C_DIR=/path/to/src` runs
+  it against another copy of these files, such as an earlier release's.
 
 ## The JSON reader
 
-`tzinfo_json.[ch]` are generated: SmolAssist's `client_c/assist_json.[ch]`
-with the names changed, so that one firmware can hold both clients, and with
-this service's limits. Make a fix there, then:
+`tzinfo_json.[ch]` are generated: SmolAssist's `src/assist_json.[ch]` with the
+names changed, so that one firmware can hold both clients, and with this
+service's limits. Make a fix there, then:
 
 ```bash
 python3 tools/sync_json.py --smol-assist ../smol_assist
@@ -79,8 +85,8 @@ python3 tools/sync_json.py --smol-assist ../smol_assist
 The unit tests fail if a copy was edited here. Whether the original has moved
 on since, only `--check` with a checkout can say.
 
-## Copies
+## Version
 
-Clients that build only what is inside their own tree (Arduino sketches,
-PlatformIO projects) keep a copy of these files, and record the version and
-commit it came from (`TZINFO_CLIENT_C_VERSION` in `tzinfo_schedule.h`).
+`SMOL_TZINFO_VERSION` in `SmolTzinfo.h`, and `library.properties`: one version
+for the whole repository, so a release may change the service only. The
+changelog says which.

@@ -3,8 +3,8 @@
 
 /*
  * smol_tzinfo's /tzinfo response, version 1, read as it arrives into a
- * schedule, its leap seconds and its diagnostics (portable C, host-tested;
- * smol_tzinfo client_c). The body is never held whole, and may come in
+ * schedule, its leap seconds and its diagnostics (portable C, host-tested).
+ * The body is never held whole, and may come in
  * pieces of any size, its keys in any order. No allocation, and no floating
  * point.
  *
@@ -18,8 +18,8 @@
  *
  * Dropped, not refused: a POSIX rule or a diagnostic too long to keep, and
  * changes beyond TZINFO_SCHEDULE_CHANGES (the first of them becomes the
- * horizon). An absent `next` cannot be told from an empty one: both mean no
- * changes before horizon_end.
+ * horizon). An empty `next` means no changes before horizon_end. A missing
+ * one is refused.
  *
  * Nothing in it is to be read while it is being fed: only after finish(). It
  * is needed only while a response is read, so it can be shared or freed.

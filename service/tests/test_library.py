@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""The contract test: responses rendered by this service, read by client_c as a client reads them.
+"""The contract test: responses rendered by this service, read by the library as a client reads them.
 
-client_c (the portable C reader, schedule and request in ../client_c) is what
-a Smol Clock and the ESP32 library ask /tzinfo with, and clients in the field
-cannot be updated with the service. So every change to the service is checked
+The library (the portable C reader, schedule and request in ../src) is what a
+Smol Clock asks /tzinfo with, and clients in the field cannot be updated with
+the service. So every change to the service is checked
 here against the C code: the app renders real responses (every zone the host
 has, by name; positions; GeoIP; each state of the leap object; more changes
 and fewer than a client keeps; errors), and the C reader, built on this host
@@ -16,12 +16,13 @@ with the sanitisers, must take each one whole:
 - the limits in API.md (Compatibility): keys, nesting and strings within what
   the reader holds.
 
-And the other way: the queries client_c makes must be ones the service takes,
+And the other way: the queries the library makes must be ones the service takes,
 and mean what the client meant.
 
 Cut into different pieces each run (the seed), as a network read would. Needs
 gcc; skipped without it. SMOL_TZINFO_C_DIR points it at another copy of the
-same files (a clock's synced copy, say) instead of ../client_c.
+same files (an earlier release's, say, to check that clients in the field still
+read this service) instead of ../src.
 """
 
 import json
@@ -42,8 +43,8 @@ from smol_tzinfo import app as tzinfo
 from smol_tzinfo.app import GeoIPLocation, create_app
 
 ROOT = Path(__file__).resolve().parents[2]
-CLIENT_C = Path(os.environ.get("SMOL_TZINFO_C_DIR", ROOT / "client_c")).resolve()
-TESTS_C = ROOT / "client_c" / "tests"
+LIBRARY = Path(os.environ.get("SMOL_TZINFO_C_DIR", ROOT / "src")).resolve()
+TESTS_C = ROOT / "tests"
 SOURCES = ["tzinfo_json.c", "tzinfo_schedule.c", "tzinfo_leap.c", "tzinfo_response.c", "tzinfo_request.c"]
 LEAP_FIXTURE = Path(__file__).parent / "fixtures" / "leap-seconds.list"
 
@@ -87,8 +88,8 @@ def compile_c(out: Path, main: Path, standard: str) -> None:
     cc = shutil.which("gcc") or shutil.which("cc")
     if cc is None:
         raise unittest.SkipTest("no C compiler")
-    command = [cc, standard, "-O1", "-g", "-Wall", "-Wextra", "-Wpedantic", "-Werror", "-I", str(CLIENT_C),
-               "-o", str(out), str(main), *(str(CLIENT_C / name) for name in SOURCES)]
+    command = [cc, standard, "-O1", "-g", "-Wall", "-Wextra", "-Wpedantic", "-Werror", "-I", str(LIBRARY),
+               "-o", str(out), str(main), *(str(LIBRARY / name) for name in SOURCES)]
     sanitisers = ["-fsanitize=address,undefined", "-fno-omit-frame-pointer"]
     built = subprocess.run(command + sanitisers, capture_output=True, text=True)
     if built.returncode != 0 and "san" in built.stderr:  # a host without their libraries
@@ -107,7 +108,7 @@ def limits(value, depth=1):
     return depth - 1, 0, len(value) if isinstance(value, str) else len(json.dumps(value))
 
 
-class ClientCTests(unittest.TestCase):
+class LibraryTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory()
@@ -341,9 +342,11 @@ class ClientCTests(unittest.TestCase):
         for zone in available_timezones():
             self.assertRegex(zone, r"\A[A-Za-z0-9/_+-]{1,47}\Z")
 
-    # ---- client_c's own tests --------------------------------------------------
+    # ---- the library's own tests -----------------------------------------------
 
-    def test_client_c_unit_tests(self):
+    def test_library_unit_tests(self):
+        if LIBRARY != ROOT / "src":
+            self.skipTest("another copy: these unit tests are this one's")
         compile_c(self.folder / "test_core", TESTS_C / "test_core.c", "-std=c99")
         run = subprocess.run([str(self.folder / "test_core")], cwd=TESTS_C, capture_output=True, text=True, timeout=120)
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)

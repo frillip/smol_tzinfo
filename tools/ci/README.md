@@ -6,12 +6,15 @@
 | Tag `vX.Y.Z-test` | The release runner (`release.yml`) | The tag's checks and the tests. Nothing is published |
 | Tag `vX.Y.Z` | The release runner | The same, then an approval, then a GitHub release: `smol_tzinfo-X.Y.Z.tar.gz` and `SHA256SUMS` |
 
-The tag is the version: no file holds it.
+The tag is the version, of the service and the library together. The library
+also states it, in `library.properties` and `src/SmolTzinfo.h`, and a release
+is refused if those say another.
 
 ## Making a release
 
-1. In `CHANGELOG.md`, turn `## Unreleased` into `## X.Y.Z (date)`. Commit and
-   push. That section becomes the release notes.
+1. In `CHANGELOG.md`, turn `## Unreleased` into `## X.Y.Z (date)`: that
+   section becomes the release notes. Set the version in `library.properties`
+   and `src/SmolTzinfo.h` to X.Y.Z. Commit and push.
 2. `git tag -a vX.Y.Z -m "smol_tzinfo vX.Y.Z"`, then `git push origin vX.Y.Z`.
 3. Approve it when GitHub asks.
 

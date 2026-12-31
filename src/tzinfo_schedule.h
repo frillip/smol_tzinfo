@@ -2,8 +2,8 @@
 #define TZINFO_SCHEDULE_H
 
 /*
- * A time zone's schedule, and local time by it (portable C, host-tested;
- * smol_tzinfo client_c): the state in force, the changes to come, and the
+ * A time zone's schedule, and local time by it (portable C, host-tested):
+ * the state in force, the changes to come, and the
  * horizon, where what is known ends.
  *
  * Times are Unix seconds, UTC, in a uint32_t (to February 2106). Offsets are
@@ -23,8 +23,6 @@
 extern "C"
 {
 #endif
-
-#define TZINFO_CLIENT_C_VERSION "1.0.0-dev"
 
 // Changes kept after the state in force, 12 bytes each; the service sends 8.
 // With fewer, the horizon is the first one left out: shorter, never wrong.

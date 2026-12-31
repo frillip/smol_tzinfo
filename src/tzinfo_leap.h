@@ -2,8 +2,8 @@
 #define TZINFO_LEAP_H
 
 /*
- * Leap seconds from smol_tzinfo's answer (portable C, host-tested;
- * smol_tzinfo client_c): the `leap` object as sent, and TAI-UTC by it.
+ * Leap seconds from smol_tzinfo's answer (portable C, host-tested):
+ * the `leap` object as sent, and TAI-UTC by it.
  *
  * TRUST: the object is what a file on the service's host says. It is used
  * only with both of the service's checks passed (file_valid, hash_valid) and

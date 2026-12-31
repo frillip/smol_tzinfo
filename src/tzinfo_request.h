@@ -2,7 +2,7 @@
 #define TZINFO_REQUEST_H
 
 /*
- * What to ask smol_tzinfo (portable C, host-tested; smol_tzinfo client_c):
+ * What to ask smol_tzinfo (portable C, host-tested):
  * the query that follows ".../api/v1/tzinfo". Three ways to ask:
  *   - by position: tzinfo_place_from(), then tzinfo_query_place();
  *   - by zone name: tzinfo_query_zone();

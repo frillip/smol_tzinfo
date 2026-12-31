@@ -217,7 +217,7 @@ what must not change without a version 2:
   `{"error": {"code": ..., "message": ...}}`.
 - `next` in ascending order, and `horizon_end` after its last entry.
 - `location` and `leap` may be `null`. Inside `leap`, `next` may be `null`.
-- The C reader's limits (`client_c/`): keys up to 15 characters, nesting up to
+- The C reader's limits (the library in `src/`): keys up to 15 characters, nesting up to
   5 deep, strings up to 63. Past them it carries on, so an added member cannot
   stop it: a longer key matches nothing, a deeper container is skipped. It
   drops a longer `posix`, and refuses a zone name over 47.
@@ -228,12 +228,12 @@ what must not change without a version 2:
   has `file_valid`, `hash_valid` and `next` (`null` or an object with both its
   members). What `leap` says is judged only when it is used, so an odd leap
   file costs nobody their time zone.
-- Clients with a `client_c` from before that take a
+- Clients with a library from before that (then called `client_c`) take a
   missing `next` for an empty one, and would miss the changes.
-- Smol Clocks not yet on `client_c/`: a body of up to 8192 bytes, and `next` up
+- Smol Clocks from before the library: a body of up to 8192 bytes, and `next` up
   to 64 entries.
-- Checked on every change: `service/tests/test_client_c.py` renders responses
-  with this service and reads them with `client_c/` built on the same host.
+- Checked on every change: `service/tests/test_library.py` renders responses
+  with this service and reads them with the library built on the same host.
 
 ## Privacy
 

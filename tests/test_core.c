@@ -1,19 +1,15 @@
 /*
- * client_c on the host: the JSON reader with this client's limits, the
+ * The library on the host: the JSON reader with this client's limits, the
  * response (against two real /tzinfo responses, one's location moved), the
  * schedule, the leap seconds and the request. The contract test
- * (service/tests/test_client_c.py) feeds it responses rendered by the
+ * (service/tests/test_library.py) feeds it responses rendered by the
  * service itself.
  */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-#include "../tzinfo_json.h"
-#include "../tzinfo_leap.h"
-#include "../tzinfo_request.h"
-#include "../tzinfo_response.h"
-#include "../tzinfo_schedule.h"
+#include "SmolTzinfo.h"
 
 static int checks;
 static int failures;
@@ -68,7 +64,7 @@ static const char *replaced(const char *text, const char *from, const char *to)
 
 // ---- JSON ---------------------------------------------------------------------
 
-// The reader itself is tested where it comes from (smol_assist's client_c):
+// The reader itself is tested where it comes from (smol_assist):
 // here, that this copy works, and what is past its own limits.
 static int json_values;
 static int json_cut;
@@ -792,6 +788,6 @@ int main(void)
     test_schedule();
     test_leap();
     test_request();
-    printf("client_c: %d checks, %d failures\n", checks, failures);
+    printf("library: %d checks, %d failures\n", checks, failures);
     return failures != 0;
 }

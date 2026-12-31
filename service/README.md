@@ -109,8 +109,8 @@ python3 -m unittest discover -s tests -t .
   can cost.
 - `test_leap_seconds.py`: the `leap` object, from the file tzdata 2026f
   installs and edited copies of it.
-- `test_client_c.py`: the contract test. The service's own responses read by
-  `../client_c`, built here with the sanitisers, and that client's queries
+- `test_library.py`: the contract test. The service's own responses read by
+  the library in `../src`, built here with the sanitisers, and that client's queries
   answered. Needs gcc, and is skipped without it.
 - `test_app.py`: over HTTP. Requests, errors, readiness, the forwarded
   address, the rate limit.

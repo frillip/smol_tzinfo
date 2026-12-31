@@ -15,7 +15,7 @@
  *
  * place, zone: prints the query.
  *
- * Built against client_c by service/tests/test_client_c.py, or against
+ * Built against ../src by service/tests/test_library.py, or against
  * another copy of the same files (SMOL_TZINFO_C_DIR).
  */
 #include <stdio.h>

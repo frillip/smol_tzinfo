@@ -20,11 +20,12 @@ $ curl 'https://tzinfo.example.org/smol/tzinfo/api/v1/tzinfo?lat=51.18&lon=-1.83
 | Folder | What |
 | --- | --- |
 | `service/` | The service. API: `service/API.md`; installing: `service/INSTALL.md`; how it works: `service/README.md` |
-| `client_c/` | The portable C99 core of a client, for low-memory systems: request, streaming response, schedule, leap seconds. Checked against the service by a contract test. See `client_c/README.md` |
+| `src/` | The client library for low-memory systems, in portable C99: request, streaming response, schedule, leap seconds. With `library.properties`, this repository is an Arduino library as it stands: only `src/` is compiled. See `src/README.md` |
+| `tests/` | The library's tests, run on the host. The service's tests also check it against the service's own responses |
 | `tools/ci/` | How releases are made, and the runner that makes them |
 | `CHANGELOG.md` | What changed in each release |
 
-An ESP32 Arduino library on the same core is planned.
+The library does not fetch by itself yet: that part is planned.
 
 ## Service
 
